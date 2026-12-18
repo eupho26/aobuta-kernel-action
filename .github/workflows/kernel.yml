@@ -3,13 +3,13 @@ name: Kernel Build
 on:
   workflow_dispatch:
     inputs:
-      repository: { description: 'Repo', required: true, default: 'MinamiQuartet/android_kernel_xiaomi_earth' }
-      branch: { description: 'Branch', required: true, default: 'ksu-old' }
+      repository: { description: 'Repo', required: true, default: 'Kitauji-Quartet/android_kernel_xiaomi_earth' }
+      branch: { description: 'Branch', required: true, default: 'ksu-testing' }
       defconfig: { description: 'Defconfig', required: true, default: 'earth_defconfig' }
       zipname : { description: 'zip name', required: false, default: '-' }
-      clang : { description: 'Clang URL', required: true, default: 'https://github.com/dreamsolister26/clarinet/releases/download/16836431/clang-r614150.tar.gz' }
-      kernelsu_branch: { description: 'KSU Branch', required: false, default: 'master' }
-      kernelsu_setup : { description: 'KSU Setup Link', required: false, default: 'https://raw.githubusercontent.com/backslashxx/KernelSU/refs/heads/master/kernel/setup.sh' }
+      clang : { description: 'Clang URL', required: true, default: 'https://github.com/eupho26/aobuta-kernel-action/releases/download/17033917/clang-r639965.tar.gz' }
+      kernelsu_branch: { description: 'KSU Branch', required: false, default: 'main' }
+      kernelsu_setup : { description: 'KSU Setup Link', required: false, default: 'https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh' }
 
 jobs:
   build:
@@ -27,36 +27,40 @@ jobs:
       with:
         swap-size-gb: 12
 
-    - name: Setup and Build
+    - name: Setup Enviroment
       run: |
         sudo apt-get update
         sudo apt install nano bc bison curl flex gcc git libc6-dev libssl-dev openssl python-is-python3 ssh wget zip zstd sudo make clang gcc-arm-linux-gnueabi software-properties-common build-essential libarchive-tools gcc-aarch64-linux-gnu -y && sudo apt install python3 -y && sudo apt install cpio -y && sudo apt install lld -y && sudo apt install llvm -y
         
+    - name: Setup AOSP Clang
+      run: |
+        mkdir clang
+        wget -qO- ${{ github.event.inputs.clang }} | tar -xz -C clang
+
+    - name: Building Kernel
+      run: |
         export TZ="Asia/Tokyo"
         echo "BUILD_TIME=$(date +"%Y%m%d")-$(date +"%H%M%S")" >> $GITHUB_ENV
         
-        # Download clang Clang 
-        mkdir clang
-        wget -qO- ${{ github.event.inputs.clang }} | tar -xz -C clang
         export PATH=$PWD/clang/bin:$PATH
+        clang --version
         
         curl -LSs "${{ github.event.inputs.kernelsu_setup }}" | bash -s ${{ github.event.inputs.kernelsu_branch }}
         export ARCH=arm64
         export KBUILD_BUILD_USER="kumiko"
         export KBUILD_BUILD_HOST="kitauji_quartet"
-        ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump LLVM=1 LLVM_IAS=1 CONFIG_DEBUG_SECTION_MISMATCH=y"
+        ARGS="O=out ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump LLVM=1 LLVM_IAS=1"
         
         make $ARGS ${{ github.event.inputs.defconfig }} 2>&1 | tee defconfig.log || true
         make -j$(nproc) $ARGS 2>&1 | tee compile.log || true
 
     - name: Anykernel3
       run: |
-        git clone https://github.com/eupho26/AnyKernel3.git Anykernel3
+        git clone https://github.com/eupho26/AnyKernel3.git anykernel
         if [ -f out/arch/arm64/boot/Image.gz-dtb ]; then
-          cp out/arch/arm64/boot/Image.gz Anykernel3/
-          cp out/arch/arm64/boot/dts/mediatek/mt6768.dtb Anykernel3/dtb
-          cd Anykernel3
-          zip -r9 "../${{ github.event.inputs.zipname }}-${{ env.BUILD_TIME }}-earth.zip" * -x '.git*'
+          cp out/arch/arm64/boot/Image.gz anykernel/
+          cp out/arch/arm64/boot/dts/mediatek/mt6768.dtb anykernel/dtb
+          cd anykernel && zip -r9 "../${{ github.event.inputs.zipname }}-${{ env.BUILD_TIME }}-earth.zip" * -x '.git*'
         fi
 
     - name: Upload Artifacts
